@@ -50,7 +50,7 @@ public class MainCode extends LinearOpMode {
     private CRServo plateServoL = null;
     private CRServo plateServoR = null;
 
-    Mode action = Mode.MOVEXY;
+    Mode action = Mode.DONOTHINg;
     private GoBildaPinpointDriver odom;
     
     double slPos = 0;
@@ -85,10 +85,10 @@ public class MainCode extends LinearOpMode {
             // Combine drive and turn for blended motion.
             // Combine the joystick requests for each axis-motion to determine each wheel's power.
             // Set up a variable for each drive wheel to save the power level for telemetry.
-            double leftFrontPower  = axial + lateral + yaw;
-            double rightFrontPower = axial - lateral - yaw;
-            double leftBackPower   = axial - lateral + yaw;
-            double rightBackPower  = axial + lateral - yaw;
+            double leftFrontPower  = axial - lateral + yaw;
+            double rightFrontPower = axial + lateral - yaw;
+            double leftBackPower   = axial + lateral + yaw;
+            double rightBackPower  = axial - lateral - yaw;
 
             if (action == Mode.MOVEXY){
                 telemetry.addLine("LF power: " + leftFrontPower + ", RF power: " + rightFrontPower + ", LB power: " + leftBackPower + ", RB power: " + rightBackPower);
@@ -100,7 +100,96 @@ public class MainCode extends LinearOpMode {
         setDrivePower(leftFrontPower, rightFrontPower, rightBackPower, leftBackPower);
           }
           }
+
+        private double angleError(double target, double current) {
+        return ((target - current + 540.0) % 360.0) - 180.0;
+        }
+
+        private double clip(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
+        }
+
+        private void stopDrive() {
+        setDrivePower(0, 0, 0, 0);
+        }
+
+        public void moveUsingOdom(double moveToX, double moveToY, double moveToAngle) {
+        // Read the current field position from Pinpoint. X/Y and targets are in mm.
+        double x = odom.getPosX(DistanceUnit.MM);
+        double y = odom.getPosY(DistanceUnit.MM);
+
+        // Pinpoint heading is positive counterclockwise; keep that convention here.
+        double heading = odom.getHeading(AngleUnit.DEGREES);
+
+        // Error vector from the robot's current location to the target location.
+        double errorX = moveToX - x;
+        double errorY = moveToY - y;
+        double distance = Math.hypot(errorX, errorY);
+        double headingError = angleError(moveToAngle, heading);
+
+        // Stop only when both position and heading are within tolerance.
+
+        double forwardMovement = 0.0;
+        double straffMovement = 0.0;
+
+        // If position is already close enough, rotate without translating.
+        if (distance > POSITION_TOLERANCE_MM) {
+            // Scale power with distance while preserving the vector's direction.
+            double movementPower = clip(KP_MOVE * distance, MIN_MOVE_POWER, MAX_MOVE_POWER);
+
+            // Normalize the field-space error vector to the requested movement power.
+            double moveFieldX = (errorX / distance) * movementPower;
+            double moveFieldY = (errorY / distance) * movementPower;
+
+            // Rotate field-space movement into robot-space forward/left commands.
+            double headingRad = Math.toRadians(heading);
+            forwardMovement = moveFieldX * Math.cos(headingRad) + moveFieldY * Math.sin(headingRad);
+            straffMovement = -moveFieldX * Math.sin(headingRad)+ moveFieldY * Math.cos(headingRad);
+        }
+
+        double turnMovement = 0.0;
+        if (Math.abs(headingError) > HEADING_TOLERANCE_DEG) {
+            double turnPower = clip(Math.abs(KP_TURN * headingError), MIN_TURN_POWER, MAX_TURN_POWER);
+            turnMovement = Math.copySign(turnPower, -headingError);
+                                        // mag         sign
+        }
+
+        telemetry.addData("Movement vector", "forward %.2f, strafe %.2f, turn %.2f", forwardMovement, straffMovement, turnMovement);
+        telemetry.addData("Target error", "X %.1f mm, Y %.1f mm, distance %.1f mm", errorX, errorY, distance);
+        telemetry.addLine("Heading error: " + headingError);
+
+        if (action == Mode.MOVEXY){
+            driveRobot(forwardMovement, straffMovement, turnMovement);
+            if (distance <= POSITION_TOLERANCE_MM && Math.abs(headingError) <= HEADING_TOLERANCE_DEG) {
+                action = Mode.DONOTHING;
+                stopDrive();
+                return;
+        }
+        }
+        else if (action == Mode.GOBACK){
+            driveRobot(forwardMovement, straffMovement, turnMovement);
+            if (Math.abs(headingError) <= HEADING_TOLERANCE_DEG && distance <= POSITION_TOLERANCE_MM) {
+                    action = Mode.DONOTHING;
+                    stopDrive();
+                    telemetry.addLine("Target reached");
+                return;
+                
+        }
         
+        }        /*
+        else if (action == Mode.ROTATE){
+            driveRobot(0, 0, turnMovement);
+            if (Math.abs(headingError) <= HEADING_TOLERANCE_DEG){
+                action = Mode.UPDATEXY;
+                driveRobot(0, 0, 0);
+                }
+            }
+        else if (action == Mode.UPDATEXY){
+            odom.setPosition(new Pose2D(x,y,));
+        }
+           */ 
+        }
+    
         public void moveIntake(boolean move, boolean directiony){
             if (move){
                 power = 1;
@@ -208,15 +297,25 @@ public class MainCode extends LinearOpMode {
         servor = hardwareMap.get(Servo.class, "rightServo");// port 1
         plateServoL = hardwareMap.get(CRServo.class, "intakeLeft"); //2
         plateServoR = hardwareMap.get(CRServo.class, "intakeRight"); //3
-        
+        odom = hardwareMap.get(GoBildaPinpointDriver.class,"odom");
 
+        odom.setOffsets(xOdomOffset,yOdomOffset,DistanceUnit.MM);
+        odom.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
+        odom.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.FORWARD, GoBildaPinpointDriver.EncoderDirection.REVERSED);
+        odom.resetPosAndIMU();
+        telemetry.addLine("Odometry initialized, Keep robot still");
+        telemetry.update();
+        // Give the IMU time to calibrate
+        sleep(500);
+        odom.update();
+        
         // To drive forward, most robots need the motor on one side to be reversed, because the axles point in opposite directions.
         // Pushing the left stick forward MUST make robot go forward. So adjust these two lines based on your first test drive.
         // Note: The settings here assume direct drive on left and right wheels.  Gear Reduction or 90 Deg drives may require direction flips
-        leftFrontDrive.setDirection(DcMotor.Direction.FORWARD);//FORWARD
-        leftBackDrive.setDirection(DcMotor.Direction.FORWARD);
-        rightBackDrive.setDirection(DcMotor.Direction.REVERSE);
-        rightFrontDrive.setDirection(DcMotor.Direction.REVERSE);
+        leftFrontDrive.setDirection(DcMotor.Direction.REVERSE);//FORWARD
+        leftBackDrive.setDirection(DcMotor.Direction.REVERSE);
+        rightBackDrive.setDirection(DcMotor.Direction.FORWARD);//REVERSE
+        rightFrontDrive.setDirection(DcMotor.Direction.FORWARD);//FORWARD
         inTake.setDirection(DcMotor.Direction.FORWARD);
         launchMotorLeft.setDirection(DcMotor.Direction.FORWARD);
         launchMotorRight.setDirection(DcMotor.Direction.REVERSE);
@@ -231,8 +330,8 @@ public class MainCode extends LinearOpMode {
 
         // run until the end of the match (driver presses STOP)
         while (opModeIsActive()) {
-            //driveRobot(gamepad1.left_stick_x, -gamepad1.left_stick_y, gamepad1.right_stick_x);
-            driveRobot(gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x);
+            odom.update();
+            driveRobot(gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x);
             moveIntake(gamepad1.left_bumper, gamepad1.right_bumper);
             launchBall(gamepad2.right_trigger, gamepad2.left_trigger);
             moveAdjusters(gamepad2.dpad_up, gamepad2.dpad_down);
