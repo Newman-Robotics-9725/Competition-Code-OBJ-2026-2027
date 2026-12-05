@@ -199,6 +199,8 @@ public class MainCode extends LinearOpMode {
             }
             if (directiony){
                 direction = -1;
+                action = Mobe.MOVEXY;
+                moveUsingOdom(300, 6900 ,135);
             }
             else{
                 direction = 0;
