@@ -93,13 +93,13 @@ public class MainCode extends LinearOpMode {
             if (posONE){
                 //servol.setPosition(servol.getPosition()+0.1);
                 //servor.setPosition(servor.getPosition()+0.1);
-                servol.setPosition(1);
+                servol.setPosition(0);
                 servor.setPosition(1);
             }
             else if (posTWO){
                 //servol.setPosition(servol.getPosition()-0.1);
                 //servor.setPosition(servor.getPosition()-0.1);
-                servol.setPosition(0);
+                servol.setPosition(1);
                 servor.setPosition(0);
             }
             else{
@@ -123,12 +123,23 @@ public class MainCode extends LinearOpMode {
         
         public void adjustLaunch (boolean right, boolean left){
             if (right){
-                maxPow += 0.05;
+                maxPow += 0.01;
+                sleep (100);
             }
             if (left){
-                maxPow -=0.05;
+                maxPow -=0.01;
+                sleep (100);
             }
-            sleep (100);
+        }
+        
+        public void setLaunchPower (boolean pollen, boolean necter){
+            if (pollen){
+                maxPow = 0.52;
+            }
+            else if (necter){
+                maxPow = 0.56;
+            }
+            sleep (10);
         }
         
         public void plateLift (boolean locOne, boolean locTwo){
@@ -198,7 +209,8 @@ public class MainCode extends LinearOpMode {
             launchBall(gamepad2.right_trigger, gamepad2.left_trigger);
             moveAdjusters(gamepad2.dpad_up, gamepad2.dpad_down);
             adjustLaunch(gamepad2.dpad_right, gamepad2.dpad_left);
-            plateLift(gamepad2.y, gamepad2.x);
+            plateLift(gamepad2.a, gamepad2.y);
+            setLaunchPower(gamepad2.x, gamepad2.b);
             telemetry.addLine("launcher had a max power of " + maxPow);
             telemetry.addLine("CRservo power R: " + plateServoR.getPower() + " L: " + plateServoR.getPower());
             telemetry.update();
