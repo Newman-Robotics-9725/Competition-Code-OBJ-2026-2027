@@ -200,7 +200,7 @@ public class MainCode extends LinearOpMode {
             if (directiony){
                 direction = -1;
                 action = Mode.MOVEXY;
-                moveUsingOdom(300, 6900 ,135);
+                moveUsingOdom(300, 6000 ,135);
             }
             else{
                 direction = 0;
