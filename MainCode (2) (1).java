@@ -32,10 +32,10 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
  * Remove or comment out the @Disabled line to add this OpMode to the Driver Station OpMode list
  */
 
-@TeleOp(name="Main Teleop", group="Linear OpMode")
+@TeleOp(name="Main Teleop With Odom", group="Linear OpMode")
 
 public class MainCode extends LinearOpMode {
-
+    private enum Mode{DONOTHING, MOVEXY, GOBACK}
     // Declare OpMode members.
     private ElapsedTime runtime = new ElapsedTime();
     private DcMotor leftFrontDrive   = null;
@@ -49,6 +49,9 @@ public class MainCode extends LinearOpMode {
     private Servo servor = null;
     private CRServo plateServoL = null;
     private CRServo plateServoR = null;
+
+    Mode action = Mode.MOVEXY;
+    private GoBildaPinpointDriver odom;
     
     double slPos = 0;
     double srPos = 0;
@@ -57,7 +60,18 @@ public class MainCode extends LinearOpMode {
     double maxPow = 1;
     int power = 0;
     int direction = 0; 
-    
+    private double xOdomOffset = 20.0;
+    private double yOdomOffset = -174.0;
+
+    private static final double KP_MOVE = 0.004;
+    private static final double KP_TURN = 0.015;
+    private double movementPower = 0.3;
+    private static final double MAX_MOVE_POWER = 0.35;
+    private static final double MIN_MOVE_POWER = 0.08;
+    private static final double MAX_TURN_POWER = 0.20;
+    private static final double MIN_TURN_POWER = 0.06;
+    private static final double POSITION_TOLERANCE_MM = 3.0;
+    private static final double HEADING_TOLERANCE_DEG = 1.0;
     
         public void setDrivePower(double leftFrontPower, double rightFrontPower, double rightBackPower, double leftBackPower) {
             // Output the values to the motor drives.
@@ -75,9 +89,17 @@ public class MainCode extends LinearOpMode {
             double rightFrontPower = axial - lateral - yaw;
             double leftBackPower   = axial - lateral + yaw;
             double rightBackPower  = axial + lateral - yaw;
-            
+
+            if (action == Mode.MOVEXY){
+                telemetry.addLine("LF power: " + leftFrontPower + ", RF power: " + rightFrontPower + ", LB power: " + leftBackPower + ", RB power: " + rightBackPower);
+        // Normalize all powers together so ratios are preserved and no value exceeds 1.
+        double denominator = Math.max(1.0, Math.max(Math.max(Math.abs(leftFrontPower), Math.abs(rightFrontPower)), Math.max(Math.abs(leftBackPower), Math.abs(rightBackPower))));
+        setDrivePower(leftFrontPower / denominator, rightFrontPower / denominator, rightBackPower / denominator, leftBackPower / denominator);
+            }
+          else{  
         setDrivePower(leftFrontPower, rightFrontPower, rightBackPower, leftBackPower);
-        }
+          }
+          }
         
         public void moveIntake(boolean move, boolean directiony){
             if (move){
